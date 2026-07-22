@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TRACE — NFT Image Search</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #110d0a;
+    --surface: #1a1512;
+    --surface-2: #221b16;
+    --line: #372c24;
+    --line-soft: #2a221c;
+    --text: #f3ede4;
+    --text-dim: #a89c8c;
+    --text-faint: #6f6558;
+    --accent: #ff8a3d;
+    --accent-soft: #7a4a22;
+    --confirm: #8fd9a8;
+    --confirm-soft: #2f4437;
+    --radius: 3px;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+    --display: 'Space Grotesk', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(255,138,61,0.05), transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(143,217,168,0.04), transparent 40%);
+  }
+
+  a { color: inherit; }
+
+  /* ---- Header ---- */
+  header {
+    border-bottom: 1px solid var(--line);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .wordmark {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .wordmark .mark {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: 0.02em;
+  }
+
+  .wordmark .mark span { color: var(--accent); }
+
+  .wordmark .tagline {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .chain-pills {
+    display: flex;
+    gap: 8px;
+  }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .pill.monad .dot { background: #8a6ff2; }
+  .pill.solana .dot { background: #14e6b8; }
+
+  /* ---- Layout ---- */
+  .layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 1px;
+    background: var(--line);
+    min-height: calc(100vh - 73px);
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .panel { background: var(--bg); padding: 28px; }
+
+  /* ---- Left panel: input ---- */
+  .panel-left h2 {
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-bottom: 18px;
+  }
+
+  .dropzone {
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+    background: var(--surface);
+  }
+
+  .dropzone:hover, .dropzone:focus-visible { border-color: var(--accent-soft); }
+  .dropzone.dragover { border-color: var(--accent); background: var(--surface-2); }
+  .dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .dropzone img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .dropzone .scan-overlay {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, rgba(17,13,10,0.0) 0px, rgba(17,13,10,0.0) 3px,
+      rgba(255,138,61,0.06) 3px, rgba(255,138,61,0.06) 4px
+    );
+    display: none;
+  }
+
+  .dropzone.scanning .scan-overlay { display: block; }
+  .dropzone.scanning .scan-line {
+    position: absolute;
+    left: 0; right: 0; height: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 12px 2px rgba(255,138,61,0.6);
+    animation: scan 1.6s linear infinite;
+  }
+
+  @keyframes scan {
+    0% { top: 0%; }
+    100% { top: 100%; }
+  }
+
+  .reticle { color: var(--text-faint); }
+  .dropzone-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 0 20px;
+  }
+
+  input[type="file"] { display: none; }
+
+  .field { margin-top: 20px; }
+  .field label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-faint);
+    margin-bottom: 6px;
+  }
+
+  .field input[type="text"] {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+
+  .field input[type="text"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-color: var(--accent-soft);
+  }
+
+  details.advanced { margin-top: 18px; }
+  details.advanced summary {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  details.advanced summary:hover { color: var(--text-dim); }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 20px; }
+
+  button {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #1a1512;
+    flex: 1;
+  }
+  .btn-primary:hover:not(:disabled) { opacity: 0.88; }
+
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { border-color: var(--text-faint); color: var(--text); }
+
+  .status-line {
+    margin-top: 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    min-height: 16px;
+  }
+  .status-line.error { color: #e08a6f; }
+
+  /* ---- Right panel: results ---- */
+  .panel-right { padding: 28px 32px; }
+
+  .results-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .results-header h2 {
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+  }
+
+  .results-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .empty-state {
+    border: 1px dashed var(--line-soft);
+    border-radius: var(--radius);
+    padding: 60px 30px;
+    text-align: center;
+    color: var(--text-faint);
+  }
+
+  .empty-state .glyph {
+    font-size: 28px;
+    margin-bottom: 14px;
+    opacity: 0.5;
+  }
+
+  .empty-state h3 {
+    font-family: var(--display);
+    font-size: 16px;
+    color: var(--text-dim);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .empty-state p {
+    font-size: 13px;
+    max-width: 360px;
+    margin: 0 auto;
+    line-height: 1.5;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    animation: develop 0.5s ease both;
+  }
+
+  @keyframes develop {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-media {
+    aspect-ratio: 1;
+    background: var(--surface-2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .match-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    padding: 4px 8px;
+    border-radius: 999px;
+    backdrop-filter: blur(4px);
+  }
+
+  .match-badge.exact { background: rgba(143,217,168,0.16); color: var(--confirm); border: 1px solid rgba(143,217,168,0.3); }
+  .match-badge.similar { background: rgba(255,138,61,0.14); color: var(--accent); border: 1px solid rgba(255,138,61,0.3); }
+
+  .chain-tag {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(17,13,10,0.55);
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    backdrop-filter: blur(4px);
+  }
+  .chain-tag .dot { width: 5px; height: 5px; border-radius: 50%; }
+
+  .card-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+
+  .card-name {
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .card-id {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .hash-strip {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-faint);
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    padding: 6px 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .score-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .score-bar {
+    flex: 1;
+    height: 3px;
+    background: var(--line-soft);
+    border-radius: 2px;
+    margin: 0 8px;
+    overflow: hidden;
+  }
+
+  .score-bar-fill { height: 100%; background: var(--confirm); }
+  .match-badge.similar ~ .card-body .score-bar-fill { background: var(--accent); }
+
+  .opensea-link {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--bg);
+    background: var(--text);
+    border-radius: var(--radius);
+    padding: 9px 10px;
+    text-decoration: none;
+    transition: opacity 0.15s ease;
+  }
+
+  .opensea-link:hover { opacity: 0.85; }
+  .opensea-link svg { width: 12px; height: 12px; }
+
+  footer {
+    padding: 20px 32px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-faint);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">
+    <span class="mark">TRACE<span>.</span></span>
+    <span class="tagline">Image → NFT Match</span>
+  </div>
+  <div class="chain-pills">
+    <span class="pill monad"><span class="dot"></span>Monad</span>
+    <span class="pill solana"><span class="dot"></span>Solana</span>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="panel panel-left">
+    <h2>Upload image</h2>
+
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload an image to search">
+      <div class="scan-overlay"><div class="scan-line"></div></div>
+      <svg class="reticle" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="16" cy="16" r="10"/>
+        <line x1="16" y1="1" x2="16" y2="7"/>
+        <line x1="16" y1="25" x2="16" y2="31"/>
+        <line x1="1" y1="16" x2="7" y2="16"/>
+        <line x1="25" y1="16" x2="31" y2="16"/>
+      </svg>
+      <span class="dropzone-label">Drop an image, or click to browse</span>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <details class="advanced">
+      <summary>API configuration</summary>
+      <div class="field">
+        <label for="apiBase">Search API base URL</label>
+        <input type="text" id="apiBase" placeholder="https://your-search-api.example.com" value="">
+      </div>
+    </details>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="searchBtn" disabled>Search</button>
+      <button class="btn-ghost" id="demoBtn">Try demo</button>
+    </div>
+
+    <div class="status-line" id="statusLine"></div>
+  </div>
+
+  <div class="panel panel-right">
+    <div class="results-header">
+      <h2>Matches</h2>
+      <span class="results-count" id="resultsCount"></span>
+    </div>
+
+    <div id="resultsArea">
+      <div class="empty-state">
+        <div class="glyph">◎</div>
+        <h3>No image submitted yet</h3>
+        <p>Upload an NFT image on the left to search the index. Each match links straight back to its listing on OpenSea.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span>pHash + CLIP similarity search · indexed from on-chain mints</span>
+  <span id="footerTime"></span>
+</footer>
+
+<script>
+  const OPENSEA_CHAIN_SLUGS = {
+    monad: 'monad',
+    ethereum: 'ethereum',
+    base: 'base',
+    polygon: 'matic',
+    arbitrum: 'arbitrum',
+    optimism: 'optimism',
+  };
+
+  const CHAIN_COLORS = {
+    monad: '#8a6ff2',
+    solana: '#14e6b8',
+    ethereum: '#7d94ff',
+    base: '#3b82f6',
+    polygon: '#a970ff',
+  };
+
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const searchBtn = document.getElementById('searchBtn');
+  const demoBtn = document.getElementById('demoBtn');
+  const statusLine = document.getElementById('statusLine');
+  const resultsArea = document.getElementById('resultsArea');
+  const resultsCount = document.getElementById('resultsCount');
+  const apiBaseInput = document.getElementById('apiBase');
+  const footerTime = document.getElementById('footerTime');
+
+  // Default API base to the current host (same-origin) so it works out of the box
+  if (!apiBaseInput.value) {
+    apiBaseInput.value = window.location.origin;
+  }
+
+  let selectedFile = null;
+
+  function buildOpenSeaUrl(match) {
+    if (match.chain === 'solana') {
+      return `https://opensea.io/assets/solana/${match.contract_address}`;
+    }
+    const slug = OPENSEA_CHAIN_SLUGS[match.chain] || match.chain;
+    return `https://opensea.io/assets/${slug}/${match.contract_address}/${match.token_id}`;
+  }
+
+  function truncate(str, n = 10) {
+    if (!str) return '';
+    return str.length > n ? str.slice(0, 6) + '…' + str.slice(-4) : str;
+  }
+
+  function setStatus(msg, isError = false) {
+    statusLine.textContent = msg;
+    statusLine.classList.toggle('error', isError);
+  }
+
+  function setPreview(url) {
+    dropzone.innerHTML = `
+      <img src="${url}" alt="Uploaded preview">
+      <div class="scan-overlay"><div class="scan-line"></div></div>
+      <input type="file" id="fileInput" accept="image/*">
+    `;
+  }
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+
+  fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+  ['dragover', 'dragenter'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); })
+  );
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    selectedFile = file;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    searchBtn.disabled = false;
+    setStatus(`Ready: ${file.name}`);
+  }
+
+  function renderMatches(matches) {
+    resultsCount.textContent = `${matches.length} result${matches.length === 1 ? '' : 's'}`;
+
+    if (matches.length === 0) {
+      resultsArea.innerHTML = `
+        <div class="empty-state">
+          <div class="glyph">✕</div>
+          <h3>No match found</h3>
+          <p>Nothing in the index resembles this image closely enough. It may not be tracked yet, or it may not exist on-chain.</p>
+        </div>`;
+      return;
+    }
+
+    resultsArea.innerHTML = `<div class="grid">${matches.map(cardHtml).join('')}</div>`;
+  }
+
+  function cardHtml(match) {
+    const isExact = match.match_type === 'exact_or_near_exact';
+    const chainColor = CHAIN_COLORS[match.chain] || '#a89c8c';
+    const scorePct = Math.round((match.score || 0) * 100);
+    const name = (match.metadata && match.metadata.name) || `${match.chain} #${match.token_id || truncate(match.contract_address)}`;
+    const idLine = match.token_id
+      ? `${truncate(match.contract_address)} · #${match.token_id}`
+      : truncate(match.contract_address, 14);
+    const hash = match.query_phash || match.phash || '— fingerprint on file —';
+
+    return `
+      <div class="card">
+        <div class="card-media">
+          <img src="${match.image_url}" alt="${name}" loading="lazy">
+          <span class="match-badge ${isExact ? 'exact' : 'similar'}">${isExact ? 'Exact match' : 'Similar'}</span>
+          <span class="chain-tag"><span class="dot" style="background:${chainColor}"></span>${match.chain}</span>
+        </div>
+        <div class="card-body">
+          <div class="card-name">${name}</div>
+          <div class="card-id">${idLine}</div>
+          <div class="hash-strip">${hash}</div>
+          <div class="score-row">
+            <span>Confidence</span>
+            <span class="score-bar"><span class="score-bar-fill" style="width:${scorePct}%"></span></span>
+            <span>${scorePct}%</span>
+          </div>
+          <a class="opensea-link" href="${buildOpenSeaUrl(match)}" target="_blank" rel="noopener noreferrer">
+            View on OpenSea
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M7 17L17 7M17 7H8M17 7V16"/>
+            </svg>
+          </a>
+        </div>
+      </div>`;
+  }
+
+  async function runSearch() {
+    const apiBase = apiBaseInput.value.trim().replace(/\/$/, '');
+    if (!selectedFile) return;
+    if (!apiBase) {
+      setStatus('Set an API base URL under "API configuration" first.', true);
+      return;
+    }
+
+    dropzone.classList.add('scanning');
+    searchBtn.disabled = true;
+    setStatus('Developing…');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      const res = await fetch(`${apiBase}/search`, { method: 'POST', body: formData });
+      if (!res.ok) throw new Error(`API responded ${res.status}`);
+      const data = await res.json();
+
+      renderMatches(data.matches || []);
+      setStatus(`Done — ${data.matches?.length || 0} match(es) found.`);
+    } catch (err) {
+      setStatus(`Search failed: ${err.message}`, true);
+    } finally {
+      dropzone.classList.remove('scanning');
+      searchBtn.disabled = false;
+    }
+  }
+
+  function runDemo() {
+    dropzone.classList.add('scanning');
+    setStatus('Developing (demo data)…');
+
+    setTimeout(() => {
+      dropzone.classList.remove('scanning');
+      setStatus('Done — showing sample results.');
+      renderMatches([
+        {
+          chain: 'monad',
+          contract_address: '0x4f2a1c9e8d3b7a6f5e4d3c2b1a0f9e8d7c6b5a49',
+          token_id: '4821',
+          match_type: 'exact_or_near_exact',
+          score: 0.97,
+          image_url: 'https://images.unsplash.com/photo-1618172193763-c511deb635ca?w=400&q=60',
+          query_phash: 'a3f19c...02de',
+          metadata: { name: '10K Squad #4821' }
+        },
+        {
+          chain: 'solana',
+          contract_address: 'F7x9pQ2mK8vN3rT1sW6yU4bA5cD7eG8hJ9kL2mN3oP4q',
+          token_id: null,
+          match_type: 'visually_similar',
+          score: 0.93,
+          image_url: 'https://images.unsplash.com/photo-1634973357973-f803ed230995?w=400&q=60',
+          query_phash: 'b7c2e1...9f4a',
+          metadata: { name: 'Voxel Relic #112' }
+        },
+        {
+          chain: 'ethereum',
+          contract_address: '0x9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a09',
+          token_id: '77',
+          match_type: 'visually_similar',
+          score: 0.91,
+          image_url: 'https://images.unsplash.com/photo-1620641622491-d6f5eb56a3a4?w=400&q=60',
+          query_phash: 'c81f30...66b1',
+          metadata: { name: 'Fragment #77' }
+        }
+      ]);
+    }, 900);
+  }
+
+  searchBtn.addEventListener('click', runSearch);
+  demoBtn.addEventListener('click', runDemo);
+
+  footerTime.textContent = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+</script>
+
+</body>
+</html>
