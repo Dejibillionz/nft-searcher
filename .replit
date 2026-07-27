@@ -30,6 +30,10 @@ args = "Monad Listener"
 task = "workflow.run"
 args = "Solana Webhook"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "NFT Seeder"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -74,6 +78,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "node src/listeners/solanaWebhook.js"
+
+[[workflows.workflow]]
+name = "NFT Seeder"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python src/ingestion/seeder.py"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [[ports]]
 localPort = 5000
